@@ -16,6 +16,8 @@ function take(m, c) {
   if (net.host) { if (m.k === 'hi') { if (net.people.length >= 4 || net.playing) return; c.seat = net.people.length; net.conns.push(c); net.people.push(clean(m.me)); sync(); return; } if (m.k === 'in') { if (c.seat == null) return; net.conns.forEach(x => x !== c && x.send(m)); } }
   if (m.k === 'room') { net.people = m.people.map(clean); net.me = m.you; net.handlers.room?.(m); } else if (m.k === 'in') { const w = net.waits.get(m.id); if (w) { net.waits.delete(m.id); w(m.v); } else net.got.set(m.id, m.v); } else net.handlers[m.k]?.(m);
 }
+// After a match, close up the seats of anyone who left during it.
+export function reseat() { net.people = [net.people[0], ...net.conns.map(c => net.people[c.seat])]; net.conns.forEach((c, i) => { c.seat = i + 1; }); }
 export function sync(extra = {}) { net.conns.forEach(c => c.send({ k: 'room', people: net.people, you: c.seat, ...extra })); net.handlers.room?.({}); }
 function gone(c) { if (c.seat == null || !net.on || !net.conns.includes(c)) return; const n = c.seat; net.conns = net.conns.filter(x => x !== c); if (net.playing) { net.handlers.left?.({ n }); net.conns.forEach(x => x.send({ k: 'left', n })); } else { net.people.splice(n, 1); net.conns.forEach(x => { if (x.seat > n) x.seat--; }); sync(); } }
 export const send = m => net.conns.forEach(c => { try { c.send(m); } catch { /* closing */ } });

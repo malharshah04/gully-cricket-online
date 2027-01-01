@@ -5,7 +5,7 @@ import { delivery, play, clamp, BOWLS, SHOTS, SWING, LEVELS, rng } from './sim.j
 import { botShot, botBowl, aim } from './bot.js';
 import { sfx, speak, sound, ambience, hush } from './audio.js';
 import { line, any, SLEDGE, AUNTY, ROGUE } from './words.js';
-import { net, give, wait, send } from './net.js';
+import { net, give, wait } from './net.js';
 import { S } from './store.js';
 import { DANCES } from './people.js';
 
@@ -108,8 +108,9 @@ async function decide(id, seat, mine, bot) {
 export function seatLeft(n) { (net.gone ||= new Set()).add(n); pend.get(n)?.(); game.onLeft?.(n); }
 
 // A small box with choices. Picks the first option if nobody answers in time.
-export function ask(title, body, opts, secs) { return new Promise(r => { const a = $('ask'); a.hidden = false; a.innerHTML = `<div class="box" role="dialog" aria-modal="true"><h2>${esc(title)}</h2>${body}<div class="acts">${opts.map((o, i) => `<button class="${i ? 'alt' : 'go'}" data-i="${i}">${esc(o)}</button>`).join('')}</div></div>`; let t; const end = i => { clearTimeout(t); a.hidden = true; a.innerHTML = ''; r(i); }; a.querySelectorAll('[data-i]').forEach(b => { b.onclick = () => { sfx('tap'); end(+b.dataset.i); }; }); a.querySelector('[data-i]')?.focus({ preventScroll: true }); if (secs) t = setTimeout(() => end(opts.length - 1), secs * 1000); }); }
-async function coin(title, text1, win, ms = 1300) { const a = $('ask'); a.hidden = false; a.innerHTML = `<div class="box"><h2>${esc(title)}</h2><div class="coin">?</div><p>${esc(text1)}</p></div>`; sfx('coin'); await pause(ms); const c = a.querySelector('.coin'); if (c) { c.classList.add('stop'); c.textContent = win; } await pause(900); a.hidden = true; a.innerHTML = ''; }
+let askNo = 0;
+export function ask(title, body, opts, secs) { return new Promise(r => { const no = ++askNo; const a = $('ask'); a.hidden = false; a.innerHTML = `<div class="box" role="dialog" aria-modal="true"><h2>${esc(title)}</h2>${body}<div class="acts">${opts.map((o, i) => `<button class="${i ? 'alt' : 'go'}" data-i="${i}">${esc(o)}</button>`).join('')}</div></div>`; let t; const end = i => { clearTimeout(t); if (no !== askNo) return; a.hidden = true; a.innerHTML = ''; r(i); }; a.querySelectorAll('[data-i]').forEach(b => { b.onclick = () => { sfx('tap'); end(+b.dataset.i); }; }); a.querySelector('[data-i]')?.focus({ preventScroll: true }); if (secs) t = setTimeout(() => end(opts.length - 1), secs * 1000); }); }
+async function coin(title, text1, win, ms = 1300) { const a = $('ask'), no = ++askNo; a.hidden = false; a.innerHTML = `<div class="box"><h2>${esc(title)}</h2><div class="coin">?</div><p>${esc(text1)}</p></div>`; sfx('coin'); await pause(ms); if (no !== askNo) return; const c = a.querySelector('.coin'); if (c) { c.classList.add('stop'); c.textContent = win; } await pause(900); if (no !== askNo) return; a.hidden = true; a.innerHTML = ''; }
 
 // ---- a whole match ----
 export async function startMatch(cfg) {
@@ -128,7 +129,7 @@ export async function startMatch(cfg) {
     sfx(won ? 'win' : 'lose'); if (won) sfx('cheer'); say(side < 0 ? 'tie' : won ? 'win' : 'lose'); big(side < 0 ? 'Match tied' : won ? 'जीत गए! You win' : 'You lose', m.over.by || ''); if (won && cfg.opt.fest === 'diwali') view.fireworks(); await pause(2600); alive(tok); view.frame(-1.75, 0.016, 0.016); game.shotOf = view.r.domElement; game.onEnd?.(m, won);
   } catch (e) { if (!(e instanceof Stop)) throw e; }
 }
-export function quit() { game.token++; game.live = null; game.m = null; game.paused = false; $('hud').hidden = true; $('ask').hidden = true; $('ask').innerHTML = ''; $('say').classList.remove('on'); $('big').classList.remove('on'); $('bar').innerHTML = ''; view.cur = null; view.dance = null; view.scene2 = null; view.photo = false; view.arrow.visible = view.mark.visible = view.mark2.visible = false; view.setTargets([]); view.endGuest(); hush(); ambience(null); }
+export function quit() { game.token++; askNo++; game.bub = null; $('bubble').classList.remove('on'); game.live = null; game.m = null; game.paused = false; $('hud').hidden = true; $('ask').hidden = true; $('ask').innerHTML = ''; $('say').classList.remove('on'); $('big').classList.remove('on'); $('bar').innerHTML = ''; view.cur = null; view.dance = null; view.scene2 = null; view.photo = false; view.arrow.visible = view.mark.visible = view.mark2.visible = false; view.setTargets([]); view.endGuest(); hush(); ambience(null); }
 
 async function oneBall(m, tok, mySide) {
   const cfg = m.cfg, id = `${cfg.seed}.${m.inn}.${m.n}`, lv = cfg.level, r = rng(m.seed(3)), bs = m.batSeat(), ws = m.bowlSeat(), mode = mySide(), me = net.on ? net.me : 0;
@@ -147,6 +148,8 @@ async function oneBall(m, tok, mySide) {
   const over = new Promise(res => { L.res = res; }); game.live = L;
   if (!L.mine) decide(id + 's', bs, () => new Promise(() => {}), () => botShot(ctx, bowl, lv, cfg.rogue, m.target != null ? (m.target - m.s.r) / Math.max(1, m.left) * 6 : 8)).then(s => { L.shot = s && (s.kind === null || SHOTS[s.kind]) ? { kind: s.kind, angle: clamp(+s.angle || 0, -100, 100), t: s.t == null ? null : +s.t, risk: !!s.risk } : { kind: null, angle: 0, t: null }; });
   const stopWatch = setInterval(() => { if (tok !== game.token) { clearInterval(stopWatch); L.res(null); } }, 200); const p = await over; clearInterval(stopWatch); alive(tok); $('bar').innerHTML = '';
+  // Browsers can differ in the last decimal place, so the host's reading of each ball is the one that counts.
+  if (net.on) { const h = { how: p.out?.how || null, t: p.out?.t || 0, close: p.out?.close || 0, runs: p.runs, boundary: p.boundary || null, extra: p.extra }; if (net.host) give(id + 'r', h); else { const v = await wait(id + 'r'); alive(tok); if (v && (v.how !== h.how || v.runs !== h.runs || v.extra !== h.extra)) { p.runs = +v.runs || 0; p.boundary = v.boundary; p.extra = v.extra; p.saved = null; p.out = v.how ? { how: String(v.how), t: +v.t || p.endT, close: +v.close || 0 } : null; } } }
   let out = p.out; const add = t => $('tags').insertAdjacentHTML('beforeend', `<span>${esc(t)}</span>`); add(BOWLS[bowl.type].name);
   if (p.extra === 'wide') { say('wide'); big('Wide'); } else if (p.extra === 'noball') { say('noball'); big('No-ball'); }
   if (p.saved) { big('Not out!', `${howText(p.saved.how)}, but ${ctx.trial ? 'it was the trial ball' : ctx.freehit ? 'it was a free hit' : 'it was a no-ball'}`); say('saved'); await pause(1300); alive(tok); }
@@ -162,7 +165,6 @@ async function oneBall(m, tok, mySide) {
     if (yes) { m.argued[m.bat] = true; view.dance = null; view.arguing = true; const kaka = !pro && view.elder && r() < 0.5, odds = pro ? 0.12 + 0.5 * (out.close || 0.2) : kaka ? 0.25 + 0.45 * (out.close || 0.3) : 0.5, ok = rng(m.seed(7))() < odds; stage(view.batter); bubble(view.batter, line('argue'), 2200); say('argue'); await pause(2100); alive(tok); if (kaka) { stage(view.elder); bubble(view.elder, line(ok ? 'argwin' : 'arglose'), 2400); await pause(2200); } else await coin(pro ? 'Third umpire' : 'Quick toss', pro ? 'Checking the replay' : 'Heads and the batter stays', ok ? (pro ? 'Not out' : 'Heads') : (pro ? 'Out' : 'Tails')); alive(tok); view.scene2 = null; view.arguing = false; big(ok ? 'Not out!' : 'Out it is', kaka ? 'Kaka has decided' : ''); say(ok ? 'argwin' : 'arglose'); sfx(ok ? 'small' : 'ooh'); if (ok) { out = null; p.runs = 0; p.out = null; } await pause(1200); alive(tok); }
   }
   const heat = m.anger(p); m.apply(p, out); view.dance = null; hud();
-  if (net.on && net.host) send({ k: 'chk', n: id, r: m.s.r, w: m.s.w }); game.chk?.(id, m);
   if (heat && view.aunty) { m.mood += heat; hud(); if (!p.zone || !['aunty', 'clothes'].includes(p.zone)) say('auntynear'); if (m.mood >= 100) { await confiscate(m, tok); alive(tok); } }
   await pause(m.over ? 500 : 650); alive(tok); stance(mode);
 }

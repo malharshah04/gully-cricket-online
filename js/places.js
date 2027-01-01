@@ -99,7 +99,7 @@ export const PLACES = {
       { id: 'window', name: 'Classroom window', desc: 'Worth 6, then run.', res: 'six' },
       { id: 'building', name: 'School building', desc: 'Hits the wall of the building.', res: 'four' },
       { id: 'tree', name: 'Mango tree', desc: 'Worth 2 runs and maybe a mango.', res: 'two' },
-      { id: 'bell', name: 'Last bell', desc: 'Runs count double in the last over.', res: 'double' },
+      { id: 'bell', name: 'Last bell', desc: 'Runs count double in the last over of a longer match.', res: 'double' },
       { id: 'six', name: 'Over the fence', desc: 'Without a bounce.', res: 'six' },
       { id: 'four', name: 'Reaches the fence', desc: 'After a bounce.', res: 'four' }, TIP, TRIAL, MALIK],
   },

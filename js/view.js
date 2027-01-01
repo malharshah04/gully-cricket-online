@@ -9,6 +9,9 @@ const V = THREE.Vector3, lerp = (a, b, u) => a + (b - a) * u, sm = u => { u = cl
 const A = new V(), B = new V(), C = new V(), D = new V(), F = new V();
 const turn = (from, to, k) => { let d = (to - from) % 6.2832; if (d > Math.PI) d -= 6.2832; if (d < -Math.PI) d += 6.2832; return from + d * k; };
 
+// Free a group's shapes and pictures on the graphics card.
+const free = g => g.traverse(o => { o.geometry?.dispose(); const m = o.material; if (m) { m.map?.dispose(); m.dispose(); } if (o.isInstancedMesh) o.dispose(); });
+
 export class View {
   constructor(canvas) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -28,7 +31,7 @@ export class View {
   size() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.quality > 0.8 ? 1.75 : 1)); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.portrait = w < h * 0.85; this.fov = this.portrait ? 66 : 47; this.cam.updateProjectionMatrix(); }
 
   setPlace(id, opt, sides) {
-    if (this.world) { this.scene.remove(this.world.group); this.world.group.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose?.(); } }); }
+    if (this.world) { this.scene.remove(this.world.group); free(this.world.group); }
     this.id = id; this.P = PLACES[id]; this.opt = opt; const w = this.world = makeWorld(id, opt), s = w.sky; this.scene.add(w.group);
     this.scene.fog = new THREE.Fog(s.fog, opt.weather === 'monsoon' ? 22 : 55, opt.weather === 'monsoon' ? 120 : 210); this.scene.background = new THREE.Color(s.fog);
     this.hemi.color.set(s.hemi[0]); this.hemi.groundColor.set(s.hemi[1]); const flood = this.P.pro && opt.time === 'night'; this.hemi.intensity = s.hemi[2] * (flood ? 2.6 : opt.time === 'night' ? 2 : 1.5); if (flood) { this.hemi.color.set('#dfe8ff'); this.hemi.groundColor.set('#5d7a58'); } this.sun.color.set(flood ? '#f6f8ff' : s.sun); this.sun.intensity = flood ? 2.7 : s.si * 1.1; this.sun.position.set(...s.dir).add(A.set(0, 0, -9)); this.sun.target.position.set(0, 0, -9);
@@ -36,7 +39,7 @@ export class View {
     this.lampL.forEach((l, i) => { const q = w.lamps[i]; l.intensity = q ? 70 : 0; if (q) l.position.set(...q); });
     this.smashed = new Set(); this.setSides(sides);
   }
-  clearPeople() { for (const p of this.people || []) this.scene.remove(p.root); if (this.bat) { this.scene.remove(this.bat, this.bat2); } if (this.guest) this.endGuest(); this.people = []; }
+  clearPeople() { for (const p of this.people || []) { this.scene.remove(p.root); free(p.root); } if (this.bat) { this.scene.remove(this.bat, this.bat2); free(this.bat); free(this.bat2); } if (this.guest) this.endGuest(); this.people = []; }
   add(o) { const p = new Person(o); this.scene.add(p.root); this.people.push(p); return p; }
   // sides = { bat:{shirt,trim,names,bat}, field:{shirt,trim,names} }
   setSides(sides) {
@@ -177,7 +180,7 @@ export class View {
     const pts = lane && kind !== 'chai' ? [[2.6, -35], [2.4, -12], [0, -8.5], [-2.6, -12], [-2.4, -35]] : lane ? [[6.2, -8], [1, -8.6], [-4, -14], [-6.2, -20]] : [[W * (this.id === 'platform' ? 0.42 : this.id === 'terrace' ? 0.7 : 1), -9], [0, -7.5], [-W * (this.id === 'platform' ? 0.42 : this.id === 'terrace' ? 0.7 : 1), -11]];
     const path = new THREE.CatmullRomCurve3(pts.map(p => new V(p[0], 0, p[1])), false, 'centripetal'), len = path.getLength(); this.scene.add(g); this.guest = { g, step, path, len, sp: Math.max(sp, len / 6.5), d: 0, kind }; return len / this.guest.sp;
   }
-  endGuest() { if (this.guest) { this.scene.remove(this.guest.g); this.guest = null; } }
+  endGuest() { if (this.guest) { this.scene.remove(this.guest.g); free(this.guest.g); this.guest = null; } }
 
   // ---- every frame ----
   frame(T, dt, real = dt) {
@@ -230,6 +233,6 @@ export class View {
   }
   project(x, y, z) { A.set(x, y, z).project(this.cam); return [(A.x + 1) / 2 * innerWidth, (1 - A.y) / 2 * innerHeight, A.z]; }
   pick(px, py) { const r = this._r ||= new THREE.Raycaster(); r.setFromCamera({ x: px / innerWidth * 2 - 1, y: 1 - py / innerHeight * 2 }, this.cam); const o = r.ray.origin, d = r.ray.direction, t = -o.y / d.y; return d.y < -0.01 ? [o.x + d.x * t, o.z + d.z * t] : null; }
-  setTargets(list) { for (const t of this.targets) this.scene.remove(t.m); this.targets = list.map(b => { const tex = canvasTex(128, 128, c => { ['#e4572e', '#fff', '#e4572e', '#fff', '#e4572e'].forEach((f, i) => { c.fillStyle = f; c.beginPath(); c.arc(64, 64, 62 - i * 13, 0, 7); c.fill(); }); }); const m = new THREE.Mesh(new THREE.CircleGeometry(0.8, 30), new THREE.MeshBasicMaterial({ map: tex, side: 2 })); m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); this.scene.add(m); return { m, id: b.id }; }); }
+  setTargets(list) { for (const t of this.targets) { this.scene.remove(t.m); free(t.m); } this.targets = list.map(b => { const tex = canvasTex(128, 128, c => { ['#e4572e', '#fff', '#e4572e', '#fff', '#e4572e'].forEach((f, i) => { c.fillStyle = f; c.beginPath(); c.arc(64, 64, 62 - i * 13, 0, 7); c.fill(); }); }); const m = new THREE.Mesh(new THREE.CircleGeometry(0.8, 30), new THREE.MeshBasicMaterial({ map: tex, side: 2 })); m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); this.scene.add(m); return { m, id: b.id }; }); }
   hideTarget(id) { const t = this.targets.find(x => x.id === id); if (t) { this.burst(t.m.position.toArray(), ['#e4572e', '#ffffff'], 40, 4, 0.1); t.m.visible = false; } }
 }

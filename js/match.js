@@ -21,7 +21,7 @@ export class Match {
   batName() { const s = this.cfg.sides[this.bat]; return s.names[this.s.w % s.names.length]; } bowlName() { const s = this.cfg.sides[this.bowlSide]; return s.names[Math.floor(this.s.b / 6) % s.names.length]; }
   ctx() {
     const c = this.cfg, lv = LEVELS[c.level], r = rng(this.seed(5)), human = this.batSeat() >= 0;
-    return { place: c.place, rules: this.rules, ball: this.ball, level: c.level, timing: human ? lv.timing : 1, hands: this.cfg.sides[this.bowlSide].seats.some(x => x >= 0) ? 0.95 : lv.hands, seed: this.seed(), wet: c.opt.weather === 'monsoon' || this.wet > 0, trial: this.rules.trial === 'on' && this.s.b === 0 && !c.challenge, freehit: this.free, batPower: BATS[c.sides[this.bat].bat]?.power || 1, train: !!this.P.train && r() < 0.2, lastOver: this.s.b >= (c.overs - 1) * 6, extra: c.targets ? TARGETS.filter(t => !this.hits.has(t.id)) : null };
+    return { place: c.place, rules: this.rules, ball: this.ball, level: c.level, timing: human ? lv.timing : 1, hands: this.cfg.sides[this.bowlSide].seats.some(x => x >= 0) ? 0.95 : lv.hands, seed: this.seed(), wet: c.opt.weather === 'monsoon' || this.wet > 0, trial: this.rules.trial === 'on' && this.s.b === 0 && !c.challenge, freehit: this.free, batPower: BATS[c.sides[this.bat].bat]?.power || 1, train: !!this.P.train && r() < 0.2, lastOver: c.overs > 1 && this.s.b >= (c.overs - 1) * 6, extra: c.targets ? TARGETS.filter(t => !this.hits.has(t.id)) : null };
   }
   // Runs, wicket and ball count for one finished play. `out` is what stood after any argument.
   apply(p, out) {
