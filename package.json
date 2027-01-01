@@ -1,0 +1,12 @@
+{
+  "name": "gully-cricket-online",
+  "version": "0.1.0",
+  "description": "3D gully cricket in the browser, with house rules for every place.",
+  "author": "Malhar Shah",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes http-server -p 5173 -c-1 .",
+    "test": "node --test"
+  }
+}
